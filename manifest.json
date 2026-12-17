@@ -1,0 +1,9 @@
+{
+  "name": "GIF / Video to WhatsApp Sticker",
+  "short_name": "Sticker Maker",
+  "description": "Convert GIFs and videos to 512x512 animated WebP WhatsApp stickers under 500KB.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0f1115",
+  "theme_color": "#25d366"
+}

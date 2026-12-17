@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GIF &amp; Video to WhatsApp Sticker — 512×512 WebP</title>
+  <meta name="description" content="Convert any GIF or video to a 512×512 animated WebP WhatsApp sticker under 500KB. 100% client-side, instant, no FFmpeg." />
+  <meta name="theme-color" content="#25d366" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="container">
+    <header class="header">
+      <h1>GIF / Video → WhatsApp Sticker</h1>
+      <p class="subtitle">512×512 animated WebP under 500 KB • Instant &amp; 100% private</p>
+    </header>
+
+    <section id="drop-zone" class="drop-zone" tabindex="0" role="button" aria-label="Upload GIF file">
+      <input type="file" id="file-input" accept="image/gif,.gif,video/*" hidden />
+      <div class="drop-content">
+        <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="17 8 12 3 7 8" />
+          <line x1="12" y1="3" x2="12" y2="15" />
+        </svg>
+        <p class="drop-title">Drop a GIF or video here or <span class="accent">tap to browse</span></p>
+        <p class="drop-hint">Processed locally on your device — no uploads</p>
+      </div>
+    </section>
+
+    <section id="controls" class="controls hidden">
+      <div class="control-row">
+        <div class="control-group">
+          <label for="fit-mode">Fit Mode</label>
+          <select id="fit-mode">
+            <option value="contain" selected>Contain (transparent padding)</option>
+            <option value="cover">Cover (auto-crop center)</option>
+            <option value="crop">Crop to selection</option>
+            <option value="stretch">Stretch</option>
+          </select>
+        </div>
+        <div class="control-group">
+          <label for="opt-mode">Optimization</label>
+          <select id="opt-mode">
+            <option value="auto" selected>Auto (&lt; 500 KB)</option>
+            <option value="manual">Manual</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="crop-panel" class="sub-panel hidden">
+        <div class="sub-panel-header">
+          <span>Drag to move or resize square crop</span>
+          <button id="reset-crop-btn" class="btn-link" type="button">Reset</button>
+        </div>
+        <div class="crop-container">
+          <canvas id="crop-canvas"></canvas>
+        </div>
+      </div>
+
+      <div id="timeline-panel" class="sub-panel">
+        <div class="sub-panel-header">
+          <span>Trim</span>
+          <span id="timeline-meta" class="muted-val">0.0s</span>
+        </div>
+        <div class="video-preview-wrap">
+          <video id="video-preview" muted playsinline class="hidden"></video>
+          <canvas id="gif-preview" class="hidden"></canvas>
+          <button id="preview-play-btn" class="video-play-btn" type="button" aria-label="Play/Pause preview">▶</button>
+        </div>
+        <div class="timeline-track" id="timeline-track">
+          <canvas id="timeline-thumbs" class="timeline-thumbs"></canvas>
+          <div class="timeline-playhead" id="timeline-playhead"></div>
+          <div class="timeline-selection" id="timeline-selection">
+            <div class="timeline-handle left" id="handle-start"></div>
+            <div class="timeline-handle right" id="handle-end"></div>
+          </div>
+        </div>
+        <div id="fps-group" class="control-group hidden">
+          <label for="vid-fps">Frame Rate</label>
+          <select id="vid-fps">
+            <option value="12">12 FPS (smaller file)</option>
+            <option value="15" selected>15 FPS (balanced)</option>
+            <option value="24">24 FPS (smooth)</option>
+            <option value="30">30 FPS (very smooth)</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="manual-panel" class="sub-panel hidden">
+        <div class="range-pair">
+          <label>Quality: <span id="quality-val">75%</span>
+            <input type="range" id="manual-quality" min="10" max="100" step="5" value="75" />
+          </label>
+          <label>Speed: <span id="speed-val">1.0×</span>
+            <input type="range" id="manual-speed" min="0.5" max="2.0" step="0.25" value="1" />
+          </label>
+        </div>
+        <div class="control-group">
+          <label for="manual-skip">Frame Sampling</label>
+          <select id="manual-skip">
+            <option value="1" selected>All frames (1×)</option>
+            <option value="2">Every 2nd frame (½ FPS)</option>
+            <option value="3">Every 3rd frame (⅓ FPS)</option>
+          </select>
+        </div>
+      </div>
+
+      <button id="reconvert-btn" class="btn btn-primary" type="button">Convert</button>
+    </section>
+
+    <section id="status-bar" class="status-bar hidden" aria-live="polite">
+      <div class="spinner" id="spinner"></div>
+      <span id="status-text">Converting...</span>
+    </section>
+
+    <section id="result" class="result hidden">
+      <div class="preview-card">
+        <div class="checkerboard">
+          <img id="preview-img" alt="Converted WhatsApp sticker preview" />
+        </div>
+      </div>
+
+      <div class="stats" id="stats">
+        <div class="stat">
+          <span class="stat-label">Size</span>
+          <span class="stat-value" id="stat-size">—</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Dimensions</span>
+          <span class="stat-value">512×512</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Frames</span>
+          <span class="stat-value" id="stat-frames">—</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Quality</span>
+          <span class="stat-value" id="stat-quality">—</span>
+        </div>
+      </div>
+
+      <div class="actions">
+        <a id="download-btn" class="btn btn-primary" download="sticker.webp">Download Sticker (.webp)</a>
+        <button id="share-btn" class="btn btn-secondary hidden" type="button">Share</button>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <p>Works offline</p>
+    </footer>
+  </main>
+
+  <script defer src="gif-decoder.js"></script>
+  <script defer src="video-decoder.js"></script>
+  <script defer src="webp-muxer.js"></script>
+  <script defer src="encoder.js"></script>
+  <script defer src="app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+  </script>
+</body>
+</html>
