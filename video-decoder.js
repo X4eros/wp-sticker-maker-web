@@ -106,18 +106,27 @@ window.StickerMaker.decodeVideo = async function decodeVideo(
             return;
           }
           if (mediaTime + 0.005 >= nextCaptureTime) {
-            const bitmap = await createImageBitmap(video);
-            const actualMs = frames.length === 0
-              ? durationMs
-              : Math.max(20, Math.round((mediaTime - lastCapturedTime) * 1000));
-            frames.push({ image: bitmap, durationMs: actualMs });
-            lastCapturedTime = mediaTime;
-            while (nextCaptureTime <= mediaTime + 0.005) {
-              nextCaptureTime += frameInterval;
-            }
-            if (onProgress && durSec > 0) {
-              const pct = Math.min(100, Math.max(0, ((mediaTime - startSec) / (endSec - startSec)) * 100));
-              onProgress(pct);
+            try {
+              const bitmap = await createImageBitmap(video);
+              const actualMs = frames.length === 0
+                ? durationMs
+                : Math.max(20, Math.round((mediaTime - lastCapturedTime) * 1000));
+              frames.push({ image: bitmap, durationMs: actualMs });
+              lastCapturedTime = mediaTime;
+              while (nextCaptureTime <= mediaTime + 0.005) {
+                nextCaptureTime += frameInterval;
+              }
+              if (onProgress && durSec > 0) {
+                const pct = Math.min(100, Math.max(0, ((mediaTime - startSec) / (endSec - startSec)) * 100));
+                onProgress(pct);
+              }
+            } catch (err) {
+              if (!settled) {
+                settled = true;
+                video.pause();
+                reject(err);
+              }
+              return;
             }
           }
           if (!settled && !isCancelled() && !video.ended && video.currentTime < endSec) {

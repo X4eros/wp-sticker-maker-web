@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#0f1115"/>
+  <!-- Sticker base with peeled bottom-right corner -->
+  <path d="M128 96h256a48 48 0 0 1 48 48v176L320 432H144a48 48 0 0 1-48-48V144a48 48 0 0 1 32-45.3V96z" fill="#25d366"/>
+  <!-- Subtle inner sticker highlight -->
+  <circle cx="220" cy="224" r="22" fill="#0f1115"/>
+  <circle cx="300" cy="224" r="22" fill="#0f1115"/>
+  <path d="M196 286c16 32 42 46 64 46s48-14 64-46" fill="none" stroke="#0f1115" stroke-width="22" stroke-linecap="round"/>
+  <!-- Peeled corner flap -->
+  <path d="M320 432V344a24 24 0 0 1 24-24h88L320 432z" fill="#a7f3c8"/>
+</svg>

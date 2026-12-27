@@ -28,6 +28,10 @@ const qualityVal = document.getElementById('quality-val');
 const manualSpeed = document.getElementById('manual-speed');
 const speedVal = document.getElementById('speed-val');
 const manualSkip = document.getElementById('manual-skip');
+const overlayText = document.getElementById('overlay-text');
+const overlayBorder = document.getElementById('overlay-border');
+const timelinePanel = document.getElementById('timeline-panel');
+const resultWarning = document.getElementById('result-warning');
 const reconvertBtn = document.getElementById('reconvert-btn');
 const statusBar = document.getElementById('status-bar');
 const spinner = document.getElementById('spinner');
@@ -246,6 +250,61 @@ manualSpeed.addEventListener('input', () => {
 });
 
 manualSkip.addEventListener('change', markSettingsChanged);
+overlayText.addEventListener('input', markSettingsChanged);
+overlayBorder.addEventListener('change', markSettingsChanged);
+
+window.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  document.body.classList.add('drag-over');
+});
+window.addEventListener('dragleave', (e) => {
+  if (e.relatedTarget === null) document.body.classList.remove('drag-over');
+});
+window.addEventListener('drop', (e) => {
+  e.preventDefault();
+  document.body.classList.remove('drag-over');
+  if (e.target.closest && e.target.closest('#drop-zone')) return;
+  const file = e.dataTransfer && e.dataTransfer.files[0];
+  if (file) handleFile(file);
+});
+
+window.addEventListener('paste', (e) => {
+  const cd = e.clipboardData;
+  if (!cd) return;
+  const items = cd.items || [];
+  let file = null;
+  for (const item of items) {
+    if (item.kind === 'file' && (item.type.startsWith('image/') || item.type.startsWith('video/'))) {
+      file = item.getAsFile();
+      if (file) break;
+    }
+  }
+  if (!file && cd.files && cd.files.length > 0) {
+    file = cd.files[0];
+  }
+  if (file) {
+    e.preventDefault();
+    handleFile(file);
+  }
+});
+
+window.addEventListener('keydown', (e) => {
+  const tag = (e.target && e.target.tagName) || '';
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'BUTTON') return;
+  if (e.code === 'Space' && !controls.classList.contains('hidden') && !timelinePanel.classList.contains('hidden')) {
+    e.preventDefault();
+    previewPlayBtn.click();
+  } else if (e.code === 'Enter' && !controls.classList.contains('hidden')) {
+    e.preventDefault();
+    reconvertBtn.click();
+  }
+});
+
+window.addEventListener('beforeunload', () => {
+  cleanupBitmaps();
+  if (vidPreviewUrl) URL.revokeObjectURL(vidPreviewUrl);
+  if (currentObjectUrl) URL.revokeObjectURL(currentObjectUrl);
+});
 
 resetCropBtn.addEventListener('click', () => {
   if (!currentPreviewImage) return;
@@ -317,11 +376,14 @@ shareBtn.addEventListener('click', async () => {
 async function handleFile(file) {
   const name = file.name.toLowerCase();
   const isGif = file.type.includes('gif') || name.endsWith('.gif');
+  const isImage =
+    !isGif &&
+    (file.type.startsWith('image/') || /\.(png|jpe?g|webp|bmp|avif)$/.test(name));
   const isVideo =
     file.type.startsWith('video/') || /\.(mp4|webm|mov|m4v|avi|mkv|ogv)$/.test(name);
 
-  if (!isGif && !isVideo) {
-    showError('Please select a valid GIF or video file.');
+  if (!isGif && !isImage && !isVideo) {
+    showError('Please select a valid GIF, video, or image file.');
     return;
   }
 
@@ -329,6 +391,12 @@ async function handleFile(file) {
   setJobState(false);
   stopGifPreview();
   cleanupBitmaps();
+  if (vidPreviewUrl) {
+    URL.revokeObjectURL(vidPreviewUrl);
+    vidPreviewUrl = null;
+    videoPreview.removeAttribute('src');
+    videoPreview.load();
+  }
   currentFileName = file.name.replace(/\.[^.]+$/, '') || 'sticker';
   currentDecoded = null;
   currentVideoFile = null;
@@ -338,6 +406,7 @@ async function handleFile(file) {
 
   try {
     if (isVideo) {
+      timelinePanel.classList.remove('hidden');
       showStatus('Reading video');
       const meta = await readVideoMetadata(file);
       currentVideoFile = file;
@@ -347,7 +416,25 @@ async function handleFile(file) {
       if (fitModeSelect.value === 'crop') drawCropper();
       controls.classList.remove('hidden');
       hideStatus();
+    } else if (isImage) {
+      timelinePanel.classList.add('hidden');
+      showStatus('Loading image');
+      const bitmap = await createImageBitmap(file);
+      currentDecoded = {
+        width: bitmap.width,
+        height: bitmap.height,
+        frames: [{ image: bitmap, durationMs: 100 }],
+      };
+      currentPreviewImage = bitmap;
+      tlIsVideo = false;
+      tlStart = 0;
+      tlEnd = 0;
+      initCropRect(bitmap.width, bitmap.height);
+      if (fitModeSelect.value === 'crop') drawCropper();
+      controls.classList.remove('hidden');
+      hideStatus();
     } else {
+      timelinePanel.classList.remove('hidden');
       showStatus('Decoding GIF');
       const buffer = await file.arrayBuffer();
       const decoded = await decodeGif(buffer);
@@ -497,8 +584,9 @@ async function runVideoJob(file, jobId) {
   const isCancelled = () => jobId !== currentJobId;
 
   showStatus(`Extracting frames (${fps} FPS)`);
+  let decoded = null;
   try {
-    const decoded = await decodeVideo(
+    decoded = await decodeVideo(
       file,
       tlStart,
       tlEnd - tlStart,
@@ -512,6 +600,12 @@ async function runVideoJob(file, jobId) {
     if (!isCancelled()) {
       setJobState(false);
       showError(err.message || 'Failed to process video.');
+    }
+  } finally {
+    if (decoded && decoded.frames) {
+      for (const f of decoded.frames) {
+        if (f.image && typeof f.image.close === 'function') f.image.close();
+      }
     }
   }
 }
@@ -534,13 +628,17 @@ async function runEncodeJob(allFrames, isVideo, jobId) {
       step: Number(manualSkip.value),
       speed: Number(manualSpeed.value),
     },
+    overlay: {
+      text: overlayText.value,
+      border: overlayBorder.checked,
+    },
     isCancelled,
     onStatus: showStatus,
     onProgress: setProgress,
   });
 
   if (result && !isCancelled()) {
-    displayResult(result.blob, result.frameCount, result.quality);
+    displayResult(result.blob, result.frameCount, result.quality, result.durationMs, result.isStatic);
   }
 }
 
@@ -586,7 +684,7 @@ function drawCropper() {
   ctx.fillRect(cropRect.x + cropRect.size - hs, cropRect.y + cropRect.size - hs, hs, hs);
 }
 
-function displayResult(blob, frameCount, quality) {
+function displayResult(blob, frameCount, quality, durationMs = 0, isStatic = false) {
   setJobState(false);
   hideStatus();
   currentBlob = blob;
@@ -597,13 +695,34 @@ function displayResult(blob, frameCount, quality) {
   downloadBtn.href = currentObjectUrl;
   downloadBtn.download = `${currentFileName}.webp`;
 
+  const limitBytes = isStatic ? 100 * 1024 : 500 * 1024;
   const kb = (blob.size / 1024).toFixed(1);
   statSize.textContent = `${kb} KB`;
-  const isOk = blob.size <= 500 * 1024;
+  const isOk = blob.size <= limitBytes;
   statSize.classList.toggle('ok', isOk);
   statSize.classList.toggle('warn', !isOk);
   statFrames.textContent = String(frameCount);
   statQuality.textContent = `${Math.round(quality * 100)}%`;
+
+  const warnings = [];
+  if (blob.size > limitBytes) {
+    warnings.push(
+      isStatic
+        ? `Exceeds WhatsApp's 100 KB static sticker limit (${kb} KB). Try lower quality.`
+        : `Exceeds WhatsApp's 500 KB animated sticker limit (${kb} KB). Try trimming shorter or lowering quality/FPS.`
+    );
+  }
+  if (!isStatic && durationMs > 10000) {
+    warnings.push(
+      `Duration is ${(durationMs / 1000).toFixed(1)}s, over WhatsApp's 10s limit.`
+    );
+  }
+  if (warnings.length > 0) {
+    resultWarning.textContent = warnings.join(' ');
+    resultWarning.classList.remove('hidden');
+  } else {
+    resultWarning.classList.add('hidden');
+  }
 
   if (navigator.canShare) {
     const testFile = new File([blob], `${currentFileName}.webp`, { type: 'image/webp' });

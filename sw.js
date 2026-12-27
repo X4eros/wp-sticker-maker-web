@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sticker-maker-v2';
+const CACHE_NAME = 'sticker-maker-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -9,6 +9,7 @@ const ASSETS = [
   './encoder.js',
   './webp-muxer.js',
   './manifest.json',
+  './icon.svg',
 ];
 
 self.addEventListener('install', (e) => {
